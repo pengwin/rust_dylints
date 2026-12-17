@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 bevy_pbr = { path = "../bevy_pbr" }
+fixture_macros = { path = "../macros" }
 
 [dev-dependencies]
 rstest = "0.26"

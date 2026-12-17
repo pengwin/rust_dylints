@@ -2,11 +2,15 @@
 
 dylint_linting::declare_lint! {
     /// ### What it does
-    /// Rejects `pub(crate)`, `pub(super)` and `pub(in path)`.
+    /// Rejects `pub(crate)`, `pub(super)` and `pub(in path)` on items. Re-exports
+    /// (`pub(crate) use`) and the fields and inherent methods of a `pub` struct, enum or union
+    /// may use them.
     ///
     /// ### Why is this bad?
     /// Exposure is decided by what `lib.rs` and `mod.rs` re-export. Restricted
-    /// visibility papers over unclear module boundaries.
+    /// visibility papers over unclear module boundaries. The members of an exported type are
+    /// the exception: re-exports cannot narrow them, so without restricted visibility every
+    /// internal method of a public type would become public API.
     pub LAYOUT_RESTRICTED_VISIBILITY,
     Warn,
     "restricted visibility instead of a deliberate export boundary"
@@ -14,8 +18,11 @@ dylint_linting::declare_lint! {
 
 dylint_linting::declare_lint! {
     /// ### What it does
-    /// Rejects items other than module declarations and re-exports in `mod.rs`,
-    /// `lib.rs` and `main.rs` (a one-statement `fn main` may delegate).
+    /// Rejects items other than module declarations and re-exports in `mod.rs`, `lib.rs`,
+    /// `main.rs` and other crate root files. A `fn main` written as one statement may delegate,
+    /// also under an attribute macro such as `#[tokio::main]`; the entry points of a proc macro
+    /// crate stay in its root, where the language requires them. A file directly in an
+    /// integration test directory (`test_dirs`) holds its tests and is not a root file.
     pub LAYOUT_ROOT_FILE_LOGIC,
     Warn,
     "logic in a module root file"
@@ -31,7 +38,8 @@ dylint_linting::declare_lint! {
 
 dylint_linting::declare_lint! {
     /// ### What it does
-    /// Limits source file length (`max_file_lines`, `max_file_lines_by_dir`).
+    /// Limits source file length (`max_file_lines`, `max_file_lines_by_dir`), test files
+    /// included.
     pub LAYOUT_OVERSIZED_FILE,
     Warn,
     "source file too long"

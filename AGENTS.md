@@ -19,7 +19,7 @@ Before editing code:
 
 - Libraries (cdylib, one `register_lints` entry point each) in lints/, shared helpers in crates/.
 - Fixtures in fixtures/ are standalone crates (own `[workspace]`), never members; `bad` must
-  trigger exactly the set in fixtures/expected/<library>.txt, `good` must stay silent.
+  trigger exactly the lints and counts in fixtures/expected/<library>.txt, `good` must stay silent.
 - Keep shared package metadata, dependencies and lints in root Cargo.toml.
   Every member inherits workspace package metadata and explicitly enables
   `[lints] workspace = true`; inherit shared dependencies with `dependency.workspace = true`.
@@ -35,7 +35,9 @@ Before editing code:
 - Keep lib.rs and mod.rs limited to declarations, module wiring and intended re-exports.
   Put logic in separate implementation files, one concern per file.
 - Keep implementation details private; expose only what other crates need. Exposure is decided
-  by lib.rs and mod.rs re-exports: pub(crate), pub(super) and pub(in ...) are not used.
+  by lib.rs and mod.rs re-exports: pub(crate), pub(super) and pub(in ...) are not used on items
+  (only on re-exports and on fields and inherent methods of a `pub` type, which re-exports
+  cannot narrow).
 - The crate root directory holds only lib.rs or main.rs and module directories (`layout_flat_crate_root`);
   a module is `foo/mod.rs` (declarations only) plus implementation files beside it.
   Group modules by meaning, not one directory per file: each library has `driver/` (lint

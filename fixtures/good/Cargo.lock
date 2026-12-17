@@ -32,8 +32,13 @@ name = "fixture_good"
 version = "0.0.0"
 dependencies = [
  "bevy_pbr",
+ "fixture_macros",
  "rstest",
 ]
+
+[[package]]
+name = "fixture_macros"
+version = "0.0.0"
 
 [[package]]
 name = "futures-core"

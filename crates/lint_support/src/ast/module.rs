@@ -24,6 +24,8 @@ pub struct Module<'ast> {
     pub inner_span: Span,
     /// Whether this is the crate root.
     pub is_root: bool,
+    /// Declared under `#[cfg(test)]`: unit tests, not production code.
+    pub test_only: bool,
 }
 
 impl<'ast> Module<'ast> {
@@ -40,15 +42,24 @@ impl<'ast> Module<'ast> {
             decl_span: inner_span,
             inner_span,
             is_root: true,
+            test_only: false,
         }
     }
 
     /// Child modules, excluding macro-generated and `#[cfg(test)]` ones.
     #[must_use]
     pub fn children(&self, source: &Source<'_, '_>) -> Vec<Self> {
+        let mut children = self.children_with_tests(source);
+        children.retain(|child| !child.test_only);
+        children
+    }
+
+    /// Child modules, excluding macro-generated ones; `#[cfg(test)]` ones are marked `test_only`.
+    #[must_use]
+    pub fn children_with_tests(&self, source: &Source<'_, '_>) -> Vec<Self> {
         self.items
             .iter()
-            .filter(|item| !item.span.from_expansion() && !is_cfg_test(&item.attrs))
+            .filter(|item| !item.span.from_expansion())
             .filter_map(|item| {
                 let ItemKind::Mod(_, ident, ModKind::Loaded(items, inline, spans)) = &item.kind
                 else {
@@ -69,6 +80,7 @@ impl<'ast> Module<'ast> {
                     decl_span: item.span,
                     inner_span: spans.inner_span,
                     is_root: false,
+                    test_only: is_cfg_test(&item.attrs),
                 })
             })
             .collect()

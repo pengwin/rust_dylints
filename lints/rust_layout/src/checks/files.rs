@@ -1,10 +1,11 @@
 //! Checks over the module tree: file names, root-file contents and file size.
 
-use lint_support::{Module, Source, file_name, is_support_name};
+use lint_support::{Module, Source, file_name};
 use std::path::Path;
 
 use rustc_ast::{AttrStyle, Attribute, Inline, ItemKind, ModKind};
 
+use crate::checks::entry_points::{EntryPoints, is_main};
 use crate::driver::config::Config;
 use crate::driver::lints::{
     LAYOUT_FLAT_CRATE_ROOT, LAYOUT_FORBIDDEN_FILE, LAYOUT_MISSING_MODULE_DOC,
@@ -29,8 +30,26 @@ impl<'a, 'cx> Files<'a, 'cx> {
         if !module.inline {
             self.check_file(module);
         }
-        for child in module.children(self.source) {
-            self.check_module(&child);
+        for child in module.children_with_tests(self.source) {
+            if child.test_only {
+                self.check_test_module(&child);
+            } else {
+                self.check_module(&child);
+            }
+        }
+    }
+
+    /// Unit test modules are exempt from the layout of production code, but not from the size
+    /// limit.
+    fn check_test_module(&self, module: &Module<'_>) {
+        if !module.inline
+            && let Some(file) = &module.file
+            && !self.source.is_ignored(file)
+        {
+            self.check_size(module, file, file_name(file));
+        }
+        for child in module.children_with_tests(self.source) {
+            self.check_test_module(&child);
         }
     }
 
@@ -42,9 +61,6 @@ impl<'a, 'cx> Files<'a, 'cx> {
             return;
         }
         let name = file_name(file);
-        if is_support_name(name.trim_end_matches(".rs")) {
-            return;
-        }
         if !module.is_root
             && self
                 .config
@@ -58,11 +74,30 @@ impl<'a, 'cx> Files<'a, 'cx> {
                 format!("`{name}` is not allowed: split by concept into a directory with one file per concept"),
             );
         }
-        if module.is_root || matches!(name, "mod.rs" | "lib.rs" | "main.rs") {
+        if matches!(name, "mod.rs" | "lib.rs" | "main.rs")
+            || (module.is_root && !self.is_test_file(file))
+        {
             self.check_root_file_logic(module, name);
         }
         self.check_module_doc(module, name);
         self.check_size(module, file, name);
+    }
+
+    /// A file directly in an integration test directory: the root of a test crate which holds
+    /// the tests themselves.
+    fn is_test_file(&self, file: &Path) -> bool {
+        let relative = self.source.relative(file);
+        let mut components = relative.components();
+        let directory = components
+            .next()
+            .and_then(|component| component.as_os_str().to_str());
+        components.count() == 1
+            && directory.is_some_and(|directory| {
+                self.config
+                    .test_dirs
+                    .iter()
+                    .any(|test_dir| test_dir == directory)
+            })
     }
 
     /// Children of the crate root which live in a file beside the root file.
@@ -155,28 +190,26 @@ impl<'a, 'cx> Files<'a, 'cx> {
 
     fn check_root_file_logic(&self, module: &Module<'_>, name: &str) {
         for item in module.items {
-            if item.span.from_expansion() {
+            // Generated items are not the user's to move, except `main` under an attribute macro
+            // (`#[tokio::main]`), which is still the function the user wrote.
+            let generated = item.span.from_expansion();
+            if generated && !is_main(item) {
                 continue;
             }
             let allowed = match &item.kind {
                 ItemKind::Mod(..) | ItemKind::Use(_) | ItemKind::ExternCrate(..) => true,
                 ItemKind::Fn(function) => {
-                    item.kind
-                        .ident()
-                        .is_some_and(|ident| ident.name.as_str() == "main")
-                        && (name == "main.rs" || module.is_root)
-                        && function
-                            .body
-                            .as_ref()
-                            .is_none_or(|body| body.stmts.len() <= 1)
+                    (name == "main.rs" || module.is_root)
+                        && EntryPoints::new(self.source).allows(module, item, function)
                 }
                 _ => false,
             };
             if !allowed {
                 self.source.lint(
                     LAYOUT_ROOT_FILE_LOGIC,
-                    item.span,
-                    format!("`{name}` may only declare modules and re-export; move this item to its own file"),
+                    // A lint on a span from another crate's macro is never shown.
+                    item.span.source_callsite(),
+                    format!("`{name}` may only declare modules and re-export; move this item to its own file (a `main` of one statement and proc macro entry points may stay)"),
                 );
             }
         }

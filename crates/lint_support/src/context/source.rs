@@ -4,21 +4,34 @@ use ignored_paths::IgnoredPaths;
 use rustc_lint::{EarlyContext, Lint, LintContext};
 use rustc_span::{FileName, Span};
 
+use crate::context::findings::Findings;
+
 /// Access to the compiler's source map plus the library's ignored paths.
 pub struct Source<'a, 'cx> {
     cx: &'a EarlyContext<'cx>,
     ignored: &'a IgnoredPaths,
+    findings: &'a Findings,
     root: Option<PathBuf>,
 }
 
 impl<'a, 'cx> Source<'a, 'cx> {
-    /// Wrap the early context with the paths the library must not inspect.
+    /// Wrap the early context with the paths the library must not inspect and the store its
+    /// lints go to.
     #[must_use]
-    pub fn new(cx: &'a EarlyContext<'cx>, ignored: &'a IgnoredPaths) -> Self {
+    pub fn new(
+        cx: &'a EarlyContext<'cx>,
+        ignored: &'a IgnoredPaths,
+        findings: &'a Findings,
+    ) -> Self {
         let root = std::env::var_os("CARGO_MANIFEST_DIR")
             .map(PathBuf::from)
             .and_then(|path| std::path::absolute(path).ok());
-        Self { cx, ignored, root }
+        Self {
+            cx,
+            ignored,
+            findings,
+            root,
+        }
     }
 
     /// The real file a span lives in; `None` for synthetic spans.
@@ -56,14 +69,15 @@ impl<'a, 'cx> Source<'a, 'cx> {
             .count_lines()
     }
 
-    /// Report a lint at a span.
+    /// The source text of a span; `None` when the compiler cannot read it back.
+    #[must_use]
+    pub fn snippet(&self, span: Span) -> Option<String> {
+        self.cx.sess().source_map().span_to_snippet(span).ok()
+    }
+
+    /// Record a lint at a span; the pass reports it from the node which contains the span, so
+    /// that `#[allow(..)]` on that node applies.
     pub fn lint(&self, lint: &'static Lint, span: Span, message: String) {
-        self.cx.emit_span_lint(
-            lint,
-            span,
-            rustc_errors::DiagDecorator(|diag| {
-                diag.primary_message(message);
-            }),
-        );
+        self.findings.record(lint, span, message);
     }
 }

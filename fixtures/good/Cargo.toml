@@ -5,9 +5,13 @@ edition = "2024"
 
 [dependencies]
 bevy_pbr = { path = "../bevy_pbr" }
+fixture_macros = { path = "../macros" }
 
 
 [dev-dependencies]
 rstest = "0.26"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(dylint_lib, values(any()))'] }
 
 [workspace]
