@@ -30,6 +30,9 @@ pub struct Config {
     pub max_file_lines_by_dir: BTreeMap<String, usize>,
     /// File names which are never allowed (for example `utils.rs`).
     pub forbidden_file_names: Vec<String>,
+    /// Directories (relative to the package) holding integration tests: a file directly in one
+    /// is a test file, not a root file, although it is the root of its test crate.
+    pub test_dirs: Vec<String>,
 }
 
 impl Default for Config {
@@ -49,6 +52,7 @@ impl Default for Config {
             max_file_lines: 500,
             max_file_lines_by_dir: BTreeMap::new(),
             forbidden_file_names: Vec::new(),
+            test_dirs: vec!["tests".to_owned()],
         }
     }
 }

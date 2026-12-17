@@ -1,0 +1,19 @@
+[package]
+name = "source_text"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "../../README.md"
+description = "Reads the shape of Rust source text where the expanded syntax tree no longer shows it."
+keywords = ["dylint", "lints", "source"]
+categories = ["development-tools"]
+
+[dev-dependencies]
+rstest.workspace = true
+
+[lints]
+workspace = true

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Lint the fixture crates with each library and compare the emitted lint names with
-# fixtures/expected/<library>.txt: `bad` must trigger exactly that set, `good` and `composed` nothing.
+# Lint the fixture crates with each library and compare what they emit with
+# fixtures/expected/<library>.txt, one `<lint> <number of places>` per line: `bad` must trigger
+# exactly those, `good`, `composed` and `macros` nothing.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(dirname "$here")"
@@ -11,15 +12,22 @@ emitted() {
         python3 -c '
 import json, sys
 prefixes = ("layout_", "bevy_", "testing_")
-names = set()
+places = set()
 for line in sys.stdin:
     try:
-        code = (json.loads(line).get("message") or {}).get("code") or {}
+        message = json.loads(line).get("message") or {}
     except ValueError:
         continue
-    if str(code.get("code", "")).startswith(prefixes):
-        names.add(code["code"])
-print("\n".join(sorted(names)))'
+    code = str((message.get("code") or {}).get("code", ""))
+    if code.startswith(prefixes):
+        # One place per lint, file and line: a target compiled twice (lib and its tests) counts once.
+        for span in message.get("spans") or [{}]:
+            if span.get("is_primary", True):
+                places.add((code, span.get("file_name"), span.get("line_start")))
+counts = {}
+for code, _, _ in places:
+    counts[code] = counts.get(code, 0) + 1
+print("\n".join(f"{code} {count}" for code, count in sorted(counts.items())))'
 }
 
 status=0
@@ -31,7 +39,7 @@ for expected_file in "$here"/expected/*.txt; do
         diff "$expected_file" <(echo "$bad") >&2 || true
         status=1
     fi
-    for fixture in good composed; do
+    for fixture in good composed macros; do
         silent="$(emitted "$library" "$fixture")"
         if [[ -n "$silent" ]]; then
             echo "$library: $fixture fixture triggered lints:" >&2

@@ -5,7 +5,9 @@ use std::collections::HashSet;
 use lint_support::{Source, file_name, is_cfg_test, is_support_name};
 use rustc_ast::{Block, Expr, ExprKind, Item, ItemKind, LocalKind, ModKind, StmtKind};
 
-use crate::checks::scope::{contains_test, is_test_entry, is_test_marker};
+use crate::checks::associated::helper_functions;
+use crate::checks::originals::Originals;
+use crate::checks::scope::{contains_test, generated_by, is_test_entry, is_test_marker};
 use crate::driver::config::Config;
 use crate::driver::lints::{TESTING_HELPER_FN, TESTING_INLINE_ARRANGE, TESTING_PLAIN_TEST};
 
@@ -36,16 +38,20 @@ impl<'a, 'cx> Tests<'a, 'cx> {
                 ItemKind::Fn(function) => {
                     let name = item.kind.ident().map(|ident| ident.name);
                     if is_test_entry(item) {
-                        if !item.span.from_expansion() {
-                            self.report(
-                                item,
+                        if !generated_by(item.span, &self.config.test_macros) {
+                            // A lint on a span from another crate's macro is never shown: report
+                            // where the macro was called.
+                            self.source.lint(
                                 TESTING_PLAIN_TEST,
-                                "use `#[rstest]` instead of `#[test]`",
+                                item.span.source_callsite(),
+                                "use `#[rstest]` instead of `#[test]`; put it above a runtime test attribute such as `#[tokio::test]`".to_owned(),
                             );
                         }
                         // rstest nests the original function in the generated entry function.
                         if let (Some(name), Some(body)) = (name, &function.body) {
-                            self.check_nested_original(name, body);
+                            for original in Originals::bodies_in(name, body) {
+                                self.check_arrange(original);
+                            }
                         }
                     } else if name.is_some_and(|name| test_names.contains(&name)) {
                         if let Some(body) = &function.body {
@@ -59,21 +65,20 @@ impl<'a, 'cx> Tests<'a, 'cx> {
                         );
                     }
                 }
+                ItemKind::Impl(implementation)
+                    if implementation.of_trait.is_none()
+                        && !item.span.from_expansion()
+                        && (in_test || self.in_test_dir(item)) =>
+                {
+                    for helper in helper_functions(implementation) {
+                        self.source.lint(
+                            TESTING_HELPER_FN,
+                            helper.span,
+                            "an associated function without `self` is a helper function: make it a `#[fixture]`, or a method of a value a fixture builds".to_owned(),
+                        );
+                    }
+                }
                 _ => {}
-            }
-        }
-    }
-
-    fn check_nested_original(&self, name: rustc_span::Symbol, entry_body: &Block) {
-        for statement in &entry_body.stmts {
-            let StmtKind::Item(inner) = &statement.kind else {
-                continue;
-            };
-            if let ItemKind::Fn(original) = &inner.kind
-                && inner.kind.ident().is_some_and(|ident| ident.name == name)
-                && let Some(body) = &original.body
-            {
-                self.check_arrange(body);
             }
         }
     }
@@ -123,17 +128,27 @@ impl<'a, 'cx> Tests<'a, 'cx> {
         }
     }
 
+    /// `Vec::new()` and the like: the type before the constructor is one of `collector_types`.
+    fn is_collector(&self, path: &rustc_ast::Path) -> bool {
+        path.segments.iter().rev().nth(1).is_some_and(|owner| {
+            self.config
+                .collector_types
+                .iter()
+                .any(|collector| collector == owner.ident.name.as_str())
+        })
+    }
+
     /// Struct literals and calls of configured constructor names, through `?`/`.unwrap()` chains.
     fn constructs(&self, expr: &Expr) -> bool {
         match &expr.kind {
             ExprKind::Struct(_) => true,
-            ExprKind::Call(callee, _) => matches!(&callee.kind, ExprKind::Path(_, path)
+            ExprKind::Call(callee, arguments) => matches!(&callee.kind, ExprKind::Path(_, path)
             if path.segments.last().is_some_and(|segment| {
                 self.config
                     .constructor_names
                     .iter()
                     .any(|name| name == segment.ident.name.as_str())
-            })),
+            }) && !(arguments.is_empty() && self.is_collector(path))),
             ExprKind::MethodCall(call) => self.constructs(&call.receiver),
             ExprKind::Try(inner) | ExprKind::Paren(inner) => self.constructs(inner),
             _ => false,

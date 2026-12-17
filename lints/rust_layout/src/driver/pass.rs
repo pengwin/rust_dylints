@@ -1,8 +1,9 @@
-//! The early lint pass which runs every check once per crate.
+//! The early lint pass: every check runs once per crate, and what it finds is reported from the
+//! node it belongs to, so that `#[allow(..)]` on an item, a module or a file applies.
 
 use lint_support::{Module, Source, is_exempt_package};
-use rustc_ast::Crate;
 use rustc_ast::visit::Visitor;
+use rustc_ast::{AssocItem, Crate, Item};
 use rustc_lint::{EarlyContext, EarlyLintPass};
 
 use crate::checks::dependencies::Dependencies;
@@ -19,6 +20,7 @@ use crate::driver::lints::{
 pub struct RustLayout {
     config: Config,
     ignored: lint_support::IgnoredPaths,
+    findings: lint_support::Findings,
 }
 
 impl RustLayout {
@@ -26,7 +28,11 @@ impl RustLayout {
         let config: Config = dylint_linting::config_or_default(env!("CARGO_PKG_NAME"));
         let ignored =
             lint_support::compile_ignored_paths(env!("CARGO_PKG_NAME"), &config.ignored_paths);
-        Self { config, ignored }
+        Self {
+            config,
+            ignored,
+            findings: lint_support::Findings::default(),
+        }
     }
 }
 
@@ -45,12 +51,28 @@ impl EarlyLintPass for RustLayout {
         if is_exempt_package(&self.config.exempt_packages) {
             return;
         }
-        let source = Source::new(cx, &self.ignored);
-        let mut visibility = Visibility::new(&source);
+        let source = Source::new(cx, &self.ignored, &self.findings);
+        let mut visibility = Visibility::new(&source, krate);
         for item in &krate.items {
             visibility.visit_item(item);
         }
         Dependencies::new(&source, &self.config).check_crate(krate);
         Files::new(&source, &self.config).check_module(&Module::root(&source, krate));
+    }
+
+    fn check_item_post(&mut self, cx: &EarlyContext<'_>, item: &Item) {
+        self.findings.emit_in_item(cx, item);
+    }
+
+    fn check_impl_item_post(&mut self, cx: &EarlyContext<'_>, item: &AssocItem) {
+        self.findings.emit_in_span(cx, item.span);
+    }
+
+    fn check_trait_item_post(&mut self, cx: &EarlyContext<'_>, item: &AssocItem) {
+        self.findings.emit_in_span(cx, item.span);
+    }
+
+    fn check_crate_post(&mut self, cx: &EarlyContext<'_>, _: &Crate) {
+        self.findings.emit_rest(cx);
     }
 }

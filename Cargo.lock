@@ -19,7 +19,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
 name = "bevy_layout"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "dylint_linting",
  "lint_support",
@@ -247,7 +247,7 @@ checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
 
 [[package]]
 name = "ignored_paths"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "globset",
  "rstest",
@@ -311,7 +311,7 @@ dependencies = [
 
 [[package]]
 name = "lint_support"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "ignored_paths",
 ]
@@ -463,17 +463,18 @@ dependencies = [
 
 [[package]]
 name = "rust_layout"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "dylint_linting",
  "lint_support",
  "serde",
+ "source_text",
  "toml",
 ]
 
 [[package]]
 name = "rust_testing"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "dylint_linting",
  "lint_support",
@@ -581,6 +582,13 @@ name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
+
+[[package]]
+name = "source_text"
+version = "0.0.2"
+dependencies = [
+ "rstest",
+]
 
 [[package]]
 name = "syn"

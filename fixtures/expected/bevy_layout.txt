@@ -1,12 +1,12 @@
-bevy_data_too_wide
-bevy_exclusive_system
-bevy_flat_layer
-bevy_layer_dependency
-bevy_misplaced_scene
-bevy_misplaced_type
-bevy_mixed_feature
-bevy_plugin_too_large
-bevy_registration_outside_plugin
-bevy_system_in_data
-bevy_system_write_access
-bevy_unlayered_module
+bevy_data_too_wide 1
+bevy_exclusive_system 1
+bevy_flat_layer 1
+bevy_layer_dependency 2
+bevy_misplaced_scene 2
+bevy_misplaced_type 4
+bevy_mixed_feature 1
+bevy_plugin_too_large 1
+bevy_registration_outside_plugin 4
+bevy_system_in_data 1
+bevy_system_write_access 4
+bevy_unlayered_module 1

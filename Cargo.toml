@@ -31,7 +31,7 @@ expect_used = "deny"
 print_stdout = "deny"
 
 [workspace.package]
-version = "0.0.1"
+version = "0.0.2"
 edition = "2024"
 rust-version = "1.98.1"
 authors = ["Ivan Kruchkov <820839+pengwin@users.noreply.github.com>"]
@@ -45,5 +45,6 @@ serde = { version = "1", features = ["derive"] }
 toml = "1"
 lint_support = { path = "crates/lint_support" }
 ignored_paths = { path = "crates/ignored_paths" }
+source_text = { path = "crates/source_text" }
 globset = { version = "0.4", default-features = false }
 rstest = "0.26"
